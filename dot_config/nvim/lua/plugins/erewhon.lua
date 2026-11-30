@@ -8,6 +8,13 @@ return {
 				virtual_text = false,
 				virtual_lines = { current_line = true },
 			},
+			servers = {
+				-- nvim's default exit_timeout=false sends shutdown/exit and quits
+				-- without waiting; kotlin-language-server (JVM) often ignores that
+				-- and is orphaned, so each nvim session leaks one. Wait up to 3s,
+				-- then force-kill.
+				kotlin_language_server = { exit_timeout = 3000 },
+			},
 		},
 	},
 
