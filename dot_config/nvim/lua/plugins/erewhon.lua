@@ -9,11 +9,16 @@ return {
 				virtual_lines = { current_line = true },
 			},
 			servers = {
-				-- nvim's default exit_timeout=false sends shutdown/exit and quits
-				-- without waiting; kotlin-language-server (JVM) often ignores that
-				-- and is orphaned, so each nvim session leaks one. Wait up to 3s,
-				-- then force-kill.
-				kotlin_language_server = { exit_timeout = 3000 },
+				-- Replace fwcd's kotlin-language-server (unmaintained; find-references
+				-- brute-forces the project and times out, and its JVM was orphaned on
+				-- exit) with JetBrains' official IntelliJ-based kotlin-lsp. Mason
+				-- installs it as "kotlin-lsp"; it bundles its own JRE.
+				kotlin_language_server = { enabled = false },
+				kotlin_lsp = {
+					-- Big JVM; wait up to 3s for a clean shutdown, then force-kill so
+					-- nvim never leaves it running after exit.
+					exit_timeout = 3000,
+				},
 			},
 		},
 	},
