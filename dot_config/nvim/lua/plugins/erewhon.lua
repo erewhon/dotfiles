@@ -18,6 +18,27 @@ return {
 		},
 	},
 
+	-- Code navigation extras on top of LazyVim's fzf extra (which already
+	-- maps gd/gr/gI/gy and <leader>ss/sS): call hierarchy, and grep/find
+	-- across every project under ~/code instead of just the current root.
+	{
+		"ibhagwan/fzf-lua",
+		keys = {
+			{ "gai", "<cmd>FzfLua lsp_incoming_calls<cr>", desc = "Calls Incoming (who calls this)" },
+			{ "gao", "<cmd>FzfLua lsp_outgoing_calls<cr>", desc = "Calls Outgoing (what this calls)" },
+			{
+				"<leader>sP",
+				function() require("fzf-lua").live_grep({ cwd = vim.fn.expand("~/code") }) end,
+				desc = "Grep (all projects)",
+			},
+			{
+				"<leader>fP",
+				function() require("fzf-lua").files({ cwd = vim.fn.expand("~/code") }) end,
+				desc = "Find Files (all projects)",
+			},
+		},
+	},
+
 	{
 		"nvim-orgmode/orgmode",
 		event = "VeryLazy",
