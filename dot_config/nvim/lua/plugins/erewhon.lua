@@ -15,6 +15,9 @@ return {
 				-- installs it as "kotlin-lsp"; it bundles its own JRE.
 				kotlin_language_server = { enabled = false },
 				kotlin_lsp = {
+					-- Mason's kotlin-lsp package ships the binary as intellij-server;
+					-- older nvim-lspconfig still says "kotlin-lsp", so pin it here.
+					cmd = { "intellij-server", "--stdio" },
 					-- Big JVM; wait up to 3s for a clean shutdown, then force-kill so
 					-- nvim never leaves it running after exit.
 					exit_timeout = 3000,
