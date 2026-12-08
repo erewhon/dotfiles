@@ -288,6 +288,30 @@
           "label": "Ghost"
         }
       ]
+    },
+    "sleep_dim": {
+      "kind": "choice",
+      "label": "Sleeping sprite dimming",
+      "description": "How much idle agents' sprites are dimmed on cards.",
+      "default": "light",
+      "choices": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "light",
+          "label": "Light"
+        },
+        {
+          "value": "medium",
+          "label": "Medium"
+        },
+        {
+          "value": "heavy",
+          "label": "Heavy"
+        }
+      ]
     }
   },
   "preview": "mods/sheet-tabs/preview.svg",

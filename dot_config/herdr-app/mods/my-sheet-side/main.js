@@ -142,11 +142,16 @@ export default class SheetSide extends View {
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(() => setShared("agents.hideIdle", !hiding))
       .child(svg(`mods/my-agents/${hiding ? "eye-off" : "eye"}.svg`).size(15).flex_none());
+    // Spaces sit under the agents and are rarely needed: this folds that whole block away.
+    const spacesNode = findNode(layout(), "spaces");
+    const spacesShown = spacesNode && !spacesNode.hidden;
+    const spacesToggle = this.button(t, "sheet-spaces-toggle", "panel-bottom", spacesShown ? "Hide spaces" : "Show spaces",
+      () => run("layout.toggle", { id: "spaces" })).when(spacesShown, el => el.text_color(t.foreground));
     const rows = this.agents.rows(t, narrow);
     const hidden = this.agents.hidden ?? 0;
     return v_flex().size_full().min_h(0).text_size(13)
       .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6)
-        .child(h_flex().gap(2).items_center().child(eye).child(sort))))
+        .child(h_flex().gap(2).items_center().child(eye).child(sort).when(Boolean(spacesNode), el => el.child(spacesToggle)))))
       .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
         .child("Agents show up here once they report their status.")))

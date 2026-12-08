@@ -134,8 +134,9 @@ export default class Agents extends View {
     else localStorage.removeItem("pins");
   }
 
+  // The core's `since` when it has one: this mod's own stamps only advance while it's drawn.
   since(a) {
-    return this.changed[a.address]?.at ?? 0;
+    return typeof a.since === "number" ? a.since : this.changed[a.address]?.at ?? 0;
   }
 
   // Looking at a done agent makes it idle; it stays with Done until you leave

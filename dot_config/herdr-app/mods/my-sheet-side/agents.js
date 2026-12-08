@@ -16,8 +16,8 @@ export const IDLE_AFTER = [
   { ms: 4 * 3600000, label: "4 hours" },
 ];
 export const hideIdle = () => shared("agents.hideIdle") === true;
-// Pixel-art agent cards: layout options `agent_style` (list | cards) and `agent_sprite`
-// (auto | robot | cat | duck | ghost). Sprites are two-frame SVGs in ./sprites (make_sprites.py).
+// Pixel-art agent cards: layout options `agent_style` (list | cards), `agent_sprite`
+// (auto | robot | cat | duck | ghost) and `sleep_dim` (off | light | medium | heavy). Sprites are two-frame SVGs in ./sprites (make_sprites.py).
 const SPRITES = ["robot", "cat", "duck", "ghost"];
 const cardsOn = () => layoutOptions().agent_style === "cards";
 function spriteFor(a) {
@@ -27,11 +27,21 @@ function spriteFor(a) {
   for (const ch of a.address) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return SPRITES[h % SPRITES.length];
 }
+// Sprites with no s2 frame sleep perfectly still (see sprites/make_sprites.py).
+const STILL_IDLE = new Set(["cat", "ghost"]);
+// Opacity ranges for the top and bottom frame; both clamp to 0..1, so a swap reads as a step.
+// SWAP: half the time each, the bottom staying solid until the top is fully in (no see-through
+// flicker). BLINK: the top shows almost always; the bottom is a short blink once per period.
+const SWAP = { top: [-6, 7], bottom: [8, -5] };
+const BLINK = { top: [-1, 25], bottom: [3, -23] };
+// Working and blocked move (a/b); done rests awake and blinks (a over c); idle sleeps (s1/s2).
+// Layout option `sleep_dim`: the veil's alpha over an idle agent's sprite ("" = none).
+const SLEEP_DIM = { off: "", light: "38", medium: "66", heavy: "99" };
 const CARD = {
-  working: { label: "WORKING", period: 640 },
-  blocked: { label: "NEEDS YOU", period: 420 },
-  done: { label: "DONE", period: 1800 },
-  idle: { label: "IDLE", period: 3200 },
+  working: { label: "WORKING", top: "a", bottom: "b", motion: SWAP, period: 640 },
+  blocked: { label: "NEEDS YOU", top: "a", bottom: "b", motion: SWAP, period: 380 },
+  done: { label: "DONE", top: "a", bottom: "c", motion: BLINK, period: 4200 },
+  idle: { label: "IDLE", top: "s1", bottom: "s2", motion: SWAP, period: 3600 },
 };
 export const idleAfter = () => IDLE_AFTER.find(o => o.ms === shared("agents.idleAfter")) ?? IDLE_AFTER[1];
 
@@ -187,6 +197,11 @@ export class AgentList {
     });
   }
 
+  // When the agent's state last changed: the core's `since`, else this panel's own stamp.
+  stamp(a) {
+    return typeof a.since === "number" ? a.since : this.changed[a.address].at;
+  }
+
   track(list, now) {
     let dirty = false;
     for (const a of list) {
@@ -218,7 +233,7 @@ export class AgentList {
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
       cx.notify();
     };
-    const duration = age(now - this.changed[a.address].at);
+    const duration = age(now - this.stamp(a));
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     const pic = appIcon(a.program, 15, t);
     const full = byPriority || a.pinned;
@@ -273,12 +288,20 @@ export class AgentList {
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
       cx.notify();
     };
-    // Frames A and B swing opacity in opposite phase, far past 0..1 (it clamps), so the swap reads as a step, not a fade.
+    const still = status === "idle" && STILL_IDLE.has(name);
+    const dim = SLEEP_DIM[layoutOptions().sleep_dim] ?? SLEEP_DIM.light;
+    const loop = ([from, to]) => ({ from, to, period: spec.period, easing: "linear" });
+    // Asleep is dimmed by a veil over the frames, not by their opacity: a looped frame's opacity
+    // belongs to the loop, and a see-through parent made the swap pulse brighter where both overlapped.
+    const frames = div().absolute().top(0).left(0).size_full()
+      .when(still, el => el.child(frame(spec.top)))
+      .when(!still, el => el.child(frame(spec.bottom).loop("opacity", loop(spec.motion.bottom)))
+        .child(frame(spec.top).loop("opacity", loop(spec.motion.top))));
     const sprite = div().relative().size(50).flex_none().rounded(6).overflow_hidden().bg(color + "22")
-      .child(frame("b").opacity(status === "idle" ? 0.75 : 1).loop("opacity", { from: 7, to: -6, period: spec.period, easing: "linear" }))
-      .child(frame("a").opacity(status === "idle" ? 0.75 : 1).loop("opacity", { from: -6, to: 7, period: spec.period, easing: "linear" }))
+      .child(frames)
+      .when(status === "idle" && Boolean(dim), el => el.child(div().absolute().top(0).left(0).size_full().bg(t.chrome + dim)))
       .when(status === "idle", el => el.child(div().absolute().top(1).right(4).text_size(10).font_bold().text_color(t.dim)
-        .frames(["z", "z", "zZ", "zZz", " "], 600)))
+        .frames(["z", "z", "zZ", "zZz", " "], 700)))
       .when(status === "blocked", el => el.child(div().absolute().top(0).right(4).text_size(14).font_bold().text_color(t.blocked)
         .loop("opacity", { from: 0.2, to: 1, period: 900 }).child("!")))
       .when(status === "done", el => el.child(div().absolute().top(1).right(4).text_size(11).font_bold().text_color(t.done).child("✓")))
@@ -312,7 +335,7 @@ export class AgentList {
             .tooltip(a.pinned ? "Unpin" : "Pin to the top")
             .on_click((_e, cx) => { cx.stop_propagation(); this.togglePin(a, cx); })
             .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(12))))
-          .child(div().flex_none().text_size(11).text_color(t.dim).child(age(now - this.changed[a.address].at))))
+          .child(div().flex_none().text_size(11).text_color(t.dim).child(age(now - this.stamp(a)))))
         .child(div().min_w(0).truncate().font_semibold().text_size(13)
           .text_color(status === "idle" && !a.focused ? t.muted : t.foreground).child(a.space_name || title))
         .child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim)
@@ -369,14 +392,17 @@ export class AgentList {
     this.hidden = 0;
     if (hideIdle()) {
       const limit = idleAfter().ms;
+      // Idle time comes from the core's `since` (when the agent's state last changed), not this
+      // panel's own stamps: those only advance while the sidebar is drawn, so with it hidden an
+      // agent that just finished still looked hours idle. No `since`: never hide it.
       const kept = top.filter(({ agent: a, state }) => !((state ?? "idle") === "idle" && !a.focused && !a.pinned
-        && now - this.changed[a.address].at > limit));
+        && typeof a.since === "number" && now - a.since > limit));
       this.hidden = top.length - kept.length;
       top = kept;
     }
     const byPriority = !groupedBySpace();
     if (byPriority) top.sort((a, b) => urgency(b.state) - urgency(a.state)
-      || this.changed[b.agent.address].at - this.changed[a.agent.address].at
+      || this.stamp(b.agent) - this.stamp(a.agent)
       || b.agent.seq - a.agent.seq);
     const pinned = top.filter(item => item.agent.pinned);
     const rest = top.filter(item => !item.agent.pinned);
