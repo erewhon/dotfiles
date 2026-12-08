@@ -244,6 +244,50 @@
           "label": "Folded"
         }
       ]
+    },
+    "agent_style": {
+      "kind": "choice",
+      "label": "Agent style",
+      "description": "Agents as compact rows or as pixel-art cards.",
+      "default": "list",
+      "choices": [
+        {
+          "value": "list",
+          "label": "List"
+        },
+        {
+          "value": "cards",
+          "label": "Cards"
+        }
+      ]
+    },
+    "agent_sprite": {
+      "kind": "choice",
+      "label": "Agent sprite",
+      "description": "The pixel character on agent cards (Auto picks one per agent).",
+      "default": "auto",
+      "choices": [
+        {
+          "value": "auto",
+          "label": "Auto"
+        },
+        {
+          "value": "robot",
+          "label": "Robot"
+        },
+        {
+          "value": "cat",
+          "label": "Cat"
+        },
+        {
+          "value": "duck",
+          "label": "Duck"
+        },
+        {
+          "value": "ghost",
+          "label": "Ghost"
+        }
+      ]
     }
   },
   "preview": "mods/sheet-tabs/preview.svg",
@@ -350,7 +394,7 @@
           },
           "window_drag": true,
           "content": {
-            "mod": "sheet-tabs"
+            "mod": "my-sheet-tabs"
           }
         },
         {

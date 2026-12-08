@@ -1,6 +1,6 @@
 import { div, image, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
+import { h_flex, v_flex } from "gpui-base";
+import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, settings } from "herdr";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
@@ -16,6 +16,23 @@ export const IDLE_AFTER = [
   { ms: 4 * 3600000, label: "4 hours" },
 ];
 export const hideIdle = () => shared("agents.hideIdle") === true;
+// Pixel-art agent cards: layout options `agent_style` (list | cards) and `agent_sprite`
+// (auto | robot | cat | duck | ghost). Sprites are two-frame SVGs in ./sprites (make_sprites.py).
+const SPRITES = ["robot", "cat", "duck", "ghost"];
+const cardsOn = () => layoutOptions().agent_style === "cards";
+function spriteFor(a) {
+  const chosen = layoutOptions().agent_sprite;
+  if (SPRITES.includes(chosen)) return chosen;
+  let h = 0;
+  for (const ch of a.address) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return SPRITES[h % SPRITES.length];
+}
+const CARD = {
+  working: { label: "WORKING", period: 640 },
+  blocked: { label: "NEEDS YOU", period: 420 },
+  done: { label: "DONE", period: 1800 },
+  idle: { label: "IDLE", period: 3200 },
+};
 export const idleAfter = () => IDLE_AFTER.find(o => o.ms === shared("agents.idleAfter")) ?? IDLE_AFTER[1];
 
 // Keep the same title rules as the shipped Agents list.
@@ -243,6 +260,65 @@ export class AgentList {
       .child(mark(t, a.status, byPriority && !a.pinned));
   }
 
+  card(t, a, { label, detail }, members, now, folded, forced) {
+    const status = a.status in CARD ? a.status : "idle";
+    const spec = CARD[status];
+    const color = t[status] ?? t.dim;
+    const name = spriteFor(a);
+    const frame = f => image(`mods/my-sheet-side/sprites/${name}-${f}.svg`).absolute().top(5).left(5).size(40);
+    const title = detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
+    const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
+    const toggle = (_e, cx) => {
+      cx.stop_propagation();
+      saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
+      cx.notify();
+    };
+    // Frames A and B swing opacity in opposite phase, far past 0..1 (it clamps), so the swap reads as a step, not a fade.
+    const sprite = div().relative().size(50).flex_none().rounded(6).overflow_hidden().bg(color + "22")
+      .child(frame("b").opacity(status === "idle" ? 0.75 : 1).loop("opacity", { from: 7, to: -6, period: spec.period, easing: "linear" }))
+      .child(frame("a").opacity(status === "idle" ? 0.75 : 1).loop("opacity", { from: -6, to: 7, period: spec.period, easing: "linear" }))
+      .when(status === "idle", el => el.child(div().absolute().top(1).right(4).text_size(10).font_bold().text_color(t.dim)
+        .frames(["z", "z", "zZ", "zZz", " "], 600)))
+      .when(status === "blocked", el => el.child(div().absolute().top(0).right(4).text_size(14).font_bold().text_color(t.blocked)
+        .loop("opacity", { from: 0.2, to: 1, period: 900 }).child("!")))
+      .when(status === "done", el => el.child(div().absolute().top(1).right(4).text_size(11).font_bold().text_color(t.done).child("✓")))
+      .when(status === "working", el => el.child(div().absolute().bottom(1).right(3).text_size(10).text_color(t.working)
+        .frames(["·", "··", "···", " "], 260)));
+    const badge = div().h(16).px(5).flex_none().flex().items_center().rounded(3).border(1).border_color(color)
+      .text_color(color).text_size(9.5).font_bold().font_family(settings().font_family).child(spec.label);
+    return h_flex().id(`agent-${a.address}`).h(64).p(6).gap(9).flex_none().items_center().rounded(8).mt(2)
+      .border(a.focused ? 2 : 1).border_color(a.focused ? t.accent : status === "blocked" ? t.blocked : t.border)
+      .when(a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
+      .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
+      .on_hover((over, cx) => {
+        if (over) this.hovered = a.address;
+        else if (this.hovered === a.address) this.hovered = null;
+        cx.notify();
+      })
+      .on_click(() => run("pane.focus", { pane: a.pane }))
+      .child(sprite)
+      .child(v_flex().flex_1().min_w(0).gap(3)
+        .child(h_flex().gap(6).items_center().child(badge)
+          .child(div().flex_1())
+          .when(a.pinned, el => el.child(svg("mods/workspace-chrome/pin.svg").size(11).text_color(t.dim)))
+          .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
+            .text_size(11).text_color(t.dim)
+            .when(!forced, btn => btn.px(3).rounded(4).cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground))
+              .on_click(toggle).tooltip(folded ? "Show helpers" : "Hide helpers"))
+            .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11))
+            .when(folded, btn => btn.child(String(members.length)))))
+          .when(this.hovered === a.address, el => el.child(div().id(`pin-${a.address}`).p(1).rounded(4).flex_none()
+            .text_color(t.dim).cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground))
+            .tooltip(a.pinned ? "Unpin" : "Pin to the top")
+            .on_click((_e, cx) => { cx.stop_propagation(); this.togglePin(a, cx); })
+            .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(12))))
+          .child(div().flex_none().text_size(11).text_color(t.dim).child(age(now - this.changed[a.address].at))))
+        .child(div().min_w(0).truncate().font_semibold().text_size(13)
+          .text_color(status === "idle" && !a.focused ? t.muted : t.foreground).child(a.space_name || title))
+        .child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim)
+          .child([title !== a.space_name ? title : null, machine].filter(Boolean).join(" · ") || a.program?.name || "")));
+  }
+
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority) {
     const pic = appIcon(k.program, 14, t);
     return h_flex().id(`helper-${parent}-${k.address}`).h(26).pl(28).pr(8).rounded(7).flex_none().items_center()
@@ -349,7 +425,8 @@ export class AgentList {
         const forced = kids.some(k => k.status === "blocked");
         // Until the person chooses, the layout's option decides; a helper that needs you always shows.
         const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
-        return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
+        return [cardsOn() ? this.card(t, a, titles.get(a.address), kids, now, folded, forced)
+          : this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
           ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
       }) : [])];
     });
