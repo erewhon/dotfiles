@@ -9,6 +9,19 @@
 
 input=$(cat)
 
+# Herdr's Agent Usage mod reads Claude's limits from this cache: percentages, resets in ms.
+# Written only when Claude Code sent limits (subscribers, after a session's first reply).
+usage_cache="$HOME/.claude/statusline/.usage-cache.json"
+usage_json=$(echo "$input" | jq -c '
+  (.rate_limits // {}) as $r
+  | select($r.seven_day != null or $r.five_hour != null)
+  | (if $r.seven_day then {sevenDay: ($r.seven_day.used_percentage | round), sevenDayResets: ($r.seven_day.resets_at * 1000)} else {} end)
+  + (if $r.five_hour then {fiveHour: ($r.five_hour.used_percentage | round), fiveHourResets: ($r.five_hour.resets_at * 1000)} else {} end)
+' 2>/dev/null)
+if [ -n "$usage_json" ]; then
+  mkdir -p "${usage_cache%/*}" && printf '%s' "$usage_json" > "$usage_cache.$$" && mv "$usage_cache.$$" "$usage_cache"
+fi
+
 # One jq pass. Fields are joined with the unit separator rather than a tab:
 # tab is IFS whitespace, so `read` would collapse empty fields and shift
 # every later value into the wrong variable.

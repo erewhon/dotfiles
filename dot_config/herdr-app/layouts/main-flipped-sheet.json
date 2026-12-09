@@ -344,6 +344,22 @@
           "label": "Heavy"
         }
       ]
+    },
+    "tab_music": {
+      "kind": "choice",
+      "label": "Music skyline in the tab bar",
+      "description": "Afterhours' equaliser and dancer in the tab bar's empty stretch, moving with the system's audio. Needs the afterhours-eq helper in tools/.",
+      "default": "off",
+      "choices": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "on",
+          "label": "On"
+        }
+      ]
     }
   },
   "preview": "mods/sheet-tabs/preview.svg",
@@ -379,6 +395,19 @@
             "mod": "sheet-side",
             "props": {
               "part": "top"
+            }
+          }
+        },
+        {
+          "id": "usage",
+          "type": "block",
+          "size": {
+            "px": 62
+          },
+          "content": {
+            "mod": "agent-usage",
+            "props": {
+              "role": "side"
             }
           }
         },
@@ -568,7 +597,10 @@
                       "id": "journal-body-block",
                       "type": "block",
                       "content": {
-                        "mod": "journal"
+                        "mod": "herdr-md",
+                        "props": {
+                          "journal": true
+                        }
                       }
                     }
                   ],

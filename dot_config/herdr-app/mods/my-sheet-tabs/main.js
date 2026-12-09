@@ -1,8 +1,11 @@
 // Clone of the shipped `sheet-tabs` mod (0.1.19) with one addition: a Journal panel button
-// beside Files and Changes that toggles the layout's `journal` column.
+// beside Files and Changes that toggles the layout's `journal` column, and (layout option
+// `tab_music`) Afterhours' music skyline and dancer in the bar's empty stretch.
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
+import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, layoutOptions, settings } from "herdr";
+import { Equaliser } from "./afterhours/eq.js";
+import { dancers, restKey, DANCER_WIDTH } from "./afterhours/dancer.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
 
 
@@ -59,6 +62,11 @@ export default class Tabs extends View {
       this.menu.focus.focus();
       return;
     }
+    // The music skyline is started the first time the option is on (from a render), not before:
+    // its helper and its 30 ms reads cost nothing on a machine that never turns it on.
+    this.cx = cx;
+    this.eq = null;
+    this.stage = { w: 0, h: 0 };
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
@@ -120,6 +128,37 @@ export default class Tabs extends View {
   choosePanel(space, value, cx) {
     if (space) this.savePanel(space.id, value);
     this.showPanel(value, cx);
+  }
+
+  // The stretch between the tabs and the panel buttons: Afterhours' skyline with its dancer at the
+  // right end, or plain space with the option off. Drawn inside its own box, so it never sits
+  // under a tab.
+  music(t) {
+    const spacer = div().flex_1().min_w(0);
+    if (layoutOptions().tab_music !== "on" || checking()) return spacer;
+    if (!this.eq) {
+      this.eq = new Equaliser();
+      this.resting = "";
+      this.cx.timer.after(0, cx => {
+        this.eq.start(cx);
+        // With no music nothing else redraws the bar: the dancer's break asks for a redraw only
+        // when something in it changes, and not at all once it has dozed off.
+        cx.timer.every(100, cx => {
+          if (layoutOptions().tab_music !== "on") return;
+          const key = restKey(this.eq);
+          if (key !== this.resting) { this.resting = key; cx.notify(); }
+        });
+      });
+    }
+    const { w, h } = this.stage;
+    return spacer.h_full().relative().overflow_hidden()
+      .on_size_change((size, cx) => {
+        if (Math.abs(size.width - w) <= 1 && Math.abs(size.height - h) <= 1) return;
+        this.stage = { w: size.width, h: size.height };
+        cx.notify();
+      })
+      .children(this.eq.render(8, w - DANCER_WIDTH - 8, h, t.chrome))
+      .children(h > 0 ? dancers(this.eq, w - 8, 48, h, t.chrome) : []);
   }
 
   syncSidebar(sidebar) {
@@ -380,7 +419,7 @@ export default class Tabs extends View {
       .when(hiddenRight.length > 0, el => el.child(more("right", hiddenRight)))
       .child(div().h(TAB_HEIGHT).self_end().flex_none().flex().items_center()
         .child(button("tab-new", svg("mods/workspace-chrome/plus.svg").size(15), "New tab", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))))
-      .child(div().flex_1())
+      .child(this.music(t))
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))

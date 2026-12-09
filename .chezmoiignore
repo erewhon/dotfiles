@@ -145,3 +145,13 @@ Library
 .config/waybar
 .local/share/konsole
 {{ end }}
+
+# Herdr's music helper: the script is the Linux one. On macOS the same path holds the binary
+# built from main.swift (swiftc), which chezmoi must leave alone.
+{{ if ne .chezmoi.os "linux" }}
+.config/herdr-app/tools/afterhours-eq/afterhours-eq
+{{ end }}
+
+# herdr-md's runtime folders: rendered figures and its npm renderers.
+.config/herdr-app/mods/herdr-md/.cache
+.config/herdr-app/mods/herdr-md/render/node_modules

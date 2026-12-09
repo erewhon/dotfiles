@@ -1,0 +1,146 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy"]
+# ///
+"""afterhours-eq for Linux: what main.swift does on macOS, for PipeWire and PulseAudio.
+
+Listens to what this computer is playing (the default output's monitor, through `parec`) and
+writes, about 20 times a second, one line of 65 integers 0..100 to /tmp/afterhours-eq.levels:
+32 frequency bands of the left channel (bass first), 32 of the right, then the overall loudness.
+The tab bar's music skyline (mods/my-sheet-tabs/afterhours/eq.js) reads that file and starts this
+helper by itself. Audio is never recorded or stored: each buffer is analysed and dropped.
+One copy at a time; quits when Herdr is gone.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import fcntl
+import os
+import subprocess
+import sys
+import time
+
+import numpy as np
+
+OUT_PATH = "/tmp/afterhours-eq.levels"
+LOCK_PATH = "/tmp/afterhours-eq.lock"
+BANDS = 32
+FFT_SIZE = 2048
+HOP = FFT_SIZE // 2
+RATE = 48_000
+FRAME_BYTES = 2 * 4  # stereo float32
+
+
+def write(levels: list[int]) -> None:
+    tmp = OUT_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(" ".join(map(str, levels)) + "\n")
+    os.replace(tmp, OUT_PATH)  # atomic: a reader never sees half a line
+
+
+def herdr_running() -> bool:
+    return subprocess.run(["pgrep", "-x", "herdr-app"], check=False, capture_output=True).returncode == 0
+
+
+class Analyser:
+    def __init__(self) -> None:
+        self.window = (0.5 * (1 - np.cos(2 * np.pi * np.arange(FFT_SIZE) / FFT_SIZE))).astype(np.float32)
+        # Log-spaced band edges, 45 Hz .. 15 kHz, as FFT bin indexes.
+        lo, hi = 45.0, 15_000.0
+        self.edges = [int(lo * (hi / lo) ** (i / BANDS) * FFT_SIZE / RATE) for i in range(BANDS + 1)]
+        # Tilt: music has less energy up high; lift it about 3 dB per octave so treble shows.
+        self.tilt = 3 * np.log2((np.arange(BANDS) + 1) / 4 + 1)
+        self.smooth = np.zeros(BANDS * 2)
+        self.peak = -30.0  # running loudest band, dB: makes the shape volume-independent
+        self.loud = 0.0  # overall loudness 0..1, absolute: tells a chorus from a verse
+        self.last_write = 0.0
+        self.silent = False
+
+    def spectrum(self, x: np.ndarray) -> np.ndarray:
+        """One channel's band levels in dB (the peak bin of each band)."""
+        # Twice the FFT's magnitude over half its size, as vDSP's packed real transform gives.
+        mags = np.abs(np.fft.rfft(x * self.window))[: FFT_SIZE // 2] * 2 / (FFT_SIZE // 2)
+        db = np.full(BANDS, -120.0)
+        for b in range(BANDS):
+            start = max(1, self.edges[b])
+            end = min(max(start + 1, self.edges[b + 1]), FFT_SIZE // 2)
+            m = float(mags[start:end].max()) if end > start else 0.0
+            db[b] = 20 * np.log10(max(m, 1e-7)) + self.tilt[b]
+        return db
+
+    def frame(self, left: np.ndarray, right: np.ndarray) -> None:
+        db = np.concatenate([self.spectrum(left), self.spectrum(right)])
+        loudest = float(db.max())
+        self.peak = max(loudest, self.peak - 0.15)  # falls ~7 dB a second
+        quiet = loudest < -72
+        # Absolute loudness from the waveform itself (RMS), -55 dB .. -8 dB -> 0 .. 1, eased.
+        rms = (float(np.sqrt(np.mean(left**2))) + float(np.sqrt(np.mean(right**2)))) / 2
+        level = min(1.0, max(0.0, (20 * np.log10(max(rms, 1e-7)) + 55) / 47))
+        self.loud = self.loud * 0.8 if quiet else self.loud * 0.8 + level * 0.2
+        target = np.zeros(BANDS * 2) if quiet else np.clip((db - (self.peak - 42)) / 42, 0, 1)
+        # Fast up, soft down.
+        self.smooth = np.where(target > self.smooth, target, self.smooth * 0.72 + target * 0.28)
+        out = [round(float(v) * 100) for v in self.smooth]
+        all_zero = not any(out)
+        now = time.monotonic()
+        if all_zero and self.silent:
+            return  # nothing to say: leave the file alone
+        if now - self.last_write < 0.045 and not all_zero:
+            return
+        self.last_write = now
+        self.silent = all_zero
+        write(out + [0 if all_zero else round(self.loud * 100)])
+
+
+def main() -> int:
+    # One copy at a time.
+    lock = os.open(LOCK_PATH, os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0
+    # The tab bar looks for a process of this name (`pgrep -x afterhours-eq`) before starting one.
+    try:
+        ctypes.CDLL(None).prctl(15, b"afterhours-eq", 0, 0, 0)  # PR_SET_NAME
+    except (OSError, AttributeError):
+        pass
+
+    silence = [0] * (BANDS * 2 + 1)
+    write(silence)
+    try:
+        capture = subprocess.Popen(
+            ["parec", "--device=@DEFAULT_MONITOR@", "--format=float32le", f"--rate={RATE}", "--channels=2",
+             "--latency-msec=40", "--raw", "--client-name=afterhours-eq"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+    except FileNotFoundError:
+        print("afterhours-eq: parec not found (install pulseaudio-utils)", file=sys.stderr)
+        return 1
+    assert capture.stdout is not None
+    analyser = Analyser()
+    pending = np.zeros((0, 2), dtype=np.float32)
+    checked = time.monotonic()
+    try:
+        while True:
+            chunk = capture.stdout.read(HOP * FRAME_BYTES)
+            if not chunk:
+                break  # the audio server went away: the tab bar starts a new helper
+            samples = np.frombuffer(chunk[: len(chunk) - len(chunk) % FRAME_BYTES], dtype=np.float32).reshape(-1, 2)
+            pending = np.concatenate([pending, samples])
+            while len(pending) >= FFT_SIZE:
+                analyser.frame(pending[:FFT_SIZE, 0], pending[:FFT_SIZE, 1])
+                pending = pending[HOP:]
+            if time.monotonic() - checked > 5:
+                checked = time.monotonic()
+                if not herdr_running():
+                    break
+    finally:
+        capture.terminate()
+        write(silence)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
