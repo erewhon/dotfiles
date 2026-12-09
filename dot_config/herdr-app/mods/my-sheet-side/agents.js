@@ -2,6 +2,8 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, settings } from "herdr";
 
+import { Characters } from "./characters.js";
+
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
 const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
@@ -16,45 +18,12 @@ export const IDLE_AFTER = [
   { ms: 4 * 3600000, label: "4 hours" },
 ];
 export const hideIdle = () => shared("agents.hideIdle") === true;
-// Agent cards: layout options `agent_style` (list | cards), `agent_theme` (pixel | fantasy |
-// anime | all: the pool Auto draws from), `agent_sprite` (auto | 1..4: a place in the theme) and `sleep_dim`
-// (off | light | medium | heavy). Frames are SVGs in ./sprites: the pixel theme from
-// make_sprites.py, the vector themes from make_themes.py.
-const THEMES = {
-  pixel: ["robot", "cat", "duck", "ghost"],
-  fantasy: ["wizard", "elf", "knight"],
-  anime: ["sakura", "kaito", "neko"],
-};
-const SPRITES = Object.values(THEMES).flat();
-// Vector sprites carry more detail than a 16px grid, so they fill the sprite box.
-const VECTOR = new Set([...THEMES.fantasy, ...THEMES.anime]);
+// Agent cards: layout options `agent_style` (list | cards) and `sleep_dim` (off | light | medium |
+// heavy); which character an agent gets and its pictures are in characters.js.
 const cardsOn = () => layoutOptions().agent_style === "cards";
-function spriteFor(a) {
-  const options = layoutOptions();
-  const pool = THEMES[options.agent_theme] ?? (options.agent_theme === "all" ? SPRITES : THEMES.pixel);
-  // A choice holds six values at most, so one character is picked by its place in the theme.
-  const fixed = pool[Number(options.agent_sprite) - 1];
-  if (fixed) return fixed;
-  let h = 0;
-  for (const ch of a.address) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return pool[h % pool.length];
-}
-// Sprites with no s2 frame sleep perfectly still (see sprites/make_sprites.py).
-const STILL_IDLE = new Set(["cat", "ghost"]);
-// Opacity ranges for the top and bottom frame; both clamp to 0..1, so a swap reads as a step.
-// SWAP: half the time each, the bottom staying solid until the top is fully in (no see-through
-// flicker). BLINK: the top shows almost always; the bottom is a short blink once per period.
-const SWAP = { top: [-6, 7], bottom: [8, -5] };
-const BLINK = { top: [-1, 25], bottom: [3, -23] };
-// Working and blocked move (a/b); done rests awake and blinks (a over c); idle sleeps (s1/s2).
 // Layout option `sleep_dim`: the veil's alpha over an idle agent's sprite ("" = none).
 const SLEEP_DIM = { off: "", light: "38", medium: "66", heavy: "99" };
-const CARD = {
-  working: { label: "WORKING", top: "a", bottom: "b", motion: SWAP, period: 640 },
-  blocked: { label: "NEEDS YOU", top: "a", bottom: "b", motion: SWAP, period: 380 },
-  done: { label: "DONE", top: "a", bottom: "c", motion: BLINK, period: 4200 },
-  idle: { label: "IDLE", top: "s1", bottom: "s2", motion: SWAP, period: 3600 },
-};
+const CARD = { working: "WORKING", blocked: "NEEDS YOU", done: "DONE", idle: "IDLE" };
 export const idleAfter = () => IDLE_AFTER.find(o => o.ms === shared("agents.idleAfter")) ?? IDLE_AFTER[1];
 
 // Keep the same title rules as the shipped Agents list.
@@ -130,6 +99,7 @@ const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON
 export class AgentList {
   constructor(cx, persist) {
     this.persist = persist;
+    this.characters = new Characters(cx);
     this.idleOpen = localStorage.getItem("idle.open") === "true";
     this.folded = new Set();
     this.pendingPins = new Map();
@@ -289,11 +259,9 @@ export class AgentList {
 
   card(t, a, { label, detail }, members, now, folded, forced) {
     const status = a.status in CARD ? a.status : "idle";
-    const spec = CARD[status];
     const color = t[status] ?? t.dim;
-    const name = spriteFor(a);
-    const inset = VECTOR.has(name) ? 1 : 5;
-    const frame = f => image(`mods/my-sheet-side/sprites/${name}-${f}.svg`).absolute().top(inset).left(inset).size(50 - 2 * inset);
+    // Null while a generated picture is being written or a GIF folder read: the box stays empty.
+    const art = this.characters.art(a, status);
     const title = detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     const toggle = (_e, cx) => {
@@ -301,27 +269,26 @@ export class AgentList {
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
       cx.notify();
     };
-    const still = status === "idle" && STILL_IDLE.has(name);
     const dim = SLEEP_DIM[layoutOptions().sleep_dim] ?? SLEEP_DIM.light;
-    const loop = ([from, to]) => ({ from, to, period: spec.period, easing: "linear" });
     // Asleep is dimmed by a veil over the frames, not by their opacity: a looped frame's opacity
     // belongs to the loop, and a see-through parent made the swap pulse brighter where both overlapped.
-    const frames = div().absolute().top(0).left(0).size_full()
-      .when(still, el => el.child(frame(spec.top)))
-      .when(!still, el => el.child(frame(spec.bottom).loop("opacity", loop(spec.motion.bottom)))
-        .child(frame(spec.top).loop("opacity", loop(spec.motion.top))));
+    const frames = div().absolute().top(0).left(0).size_full().children((art?.layers ?? []).map(({ path, loop }) => {
+      const layer = image(path).absolute().top(art.inset).left(art.inset).size(50 - 2 * art.inset);
+      return loop ? layer.loop("opacity", loop) : layer;
+    }));
+    const marks = art?.marks ?? true;
     const sprite = div().relative().size(50).flex_none().rounded(6).overflow_hidden().bg(color + "22")
       .child(frames)
       .when(status === "idle" && Boolean(dim), el => el.child(div().absolute().top(0).left(0).size_full().bg(t.chrome + dim)))
-      .when(status === "idle", el => el.child(div().absolute().top(1).right(4).text_size(10).font_bold().text_color(t.dim)
+      .when(marks && status === "idle", el => el.child(div().absolute().top(1).right(4).text_size(10).font_bold().text_color(t.dim)
         .frames(["z", "z", "zZ", "zZz", " "], 700)))
-      .when(status === "blocked", el => el.child(div().absolute().top(0).right(4).text_size(14).font_bold().text_color(t.blocked)
+      .when(marks && status === "blocked", el => el.child(div().absolute().top(0).right(4).text_size(14).font_bold().text_color(t.blocked)
         .loop("opacity", { from: 0.2, to: 1, period: 900 }).child("!")))
-      .when(status === "done", el => el.child(div().absolute().top(1).right(4).text_size(11).font_bold().text_color(t.done).child("✓")))
-      .when(status === "working", el => el.child(div().absolute().bottom(1).right(3).text_size(10).text_color(t.working)
+      .when(marks && status === "done", el => el.child(div().absolute().top(1).right(4).text_size(11).font_bold().text_color(t.done).child("✓")))
+      .when(marks && status === "working", el => el.child(div().absolute().bottom(1).right(3).text_size(10).text_color(t.working)
         .frames(["·", "··", "···", " "], 260)));
     const badge = div().h(16).px(5).flex_none().flex().items_center().rounded(3).border(1).border_color(color)
-      .text_color(color).text_size(9.5).font_bold().font_family(settings().font_family).child(spec.label);
+      .text_color(color).text_size(9.5).font_bold().font_family(settings().font_family).child(CARD[status]);
     return h_flex().id(`agent-${a.address}`).h(64).p(6).gap(9).flex_none().items_center().rounded(8).mt(2)
       .border(a.focused ? 2 : 1).border_color(a.focused ? t.accent : status === "blocked" ? t.blocked : t.border)
       .when(a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()

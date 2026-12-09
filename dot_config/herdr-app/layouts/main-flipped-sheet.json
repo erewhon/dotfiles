@@ -264,7 +264,7 @@
     "agent_theme": {
       "kind": "choice",
       "label": "Agent character theme",
-      "description": "Which set of characters Auto picks from on agent cards.",
+      "description": "Which set of characters agent cards draw from. GIF folder shows <character>-<status>.gif files from data/agent-gifs.",
       "default": "pixel",
       "choices": [
         {
@@ -280,15 +280,23 @@
           "label": "Anime"
         },
         {
+          "value": "pets",
+          "label": "Pets"
+        },
+        {
+          "value": "gif",
+          "label": "GIF folder"
+        },
+        {
           "value": "all",
-          "label": "All"
+          "label": "All built in"
         }
       ]
     },
     "agent_sprite": {
       "kind": "choice",
       "label": "Agent character",
-      "description": "Auto varies per agent; a number fixes one from the theme (Pixel: robot, cat, duck, ghost. Fantasy: wizard, elf, knight. Anime: Sakura, Kaito, Neko).",
+      "description": "Auto varies per agent; a number fixes that place in the theme (Pixel: robot, cat, duck, ghost. Fantasy: wizard, elf, knight. Anime: Sakura, Kaito, Neko).",
       "default": "auto",
       "choices": [
         {
