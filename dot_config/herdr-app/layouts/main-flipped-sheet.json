@@ -249,7 +249,7 @@
       "kind": "choice",
       "label": "Agent style",
       "description": "Agents as compact rows or as pixel-art cards.",
-      "default": "list",
+      "default": "cards",
       "choices": [
         {
           "value": "list",
