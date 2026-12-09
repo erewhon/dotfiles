@@ -360,6 +360,22 @@
           "label": "On"
         }
       ]
+    },
+    "tab_music_sweep": {
+      "kind": "choice",
+      "label": "Music skyline: bass sweep",
+      "description": "The pale line a bass hit sends from the centre of the skyline to both ends.",
+      "default": "on",
+      "choices": [
+        {
+          "value": "on",
+          "label": "On"
+        },
+        {
+          "value": "off",
+          "label": "Off"
+        }
+      ]
     }
   },
   "preview": "mods/sheet-tabs/preview.svg",

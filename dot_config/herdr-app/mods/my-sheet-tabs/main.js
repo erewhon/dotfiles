@@ -150,6 +150,11 @@ export default class Tabs extends View {
         });
       });
     }
+    // Layout option `tab_music_sweep`: the pale line a bass hit sends from the centre to both ends.
+    // eq.js stays as upstream: a sweep that is forever "out" is never started again nor drawn.
+    const sweep = layoutOptions().tab_music_sweep !== "off";
+    if (!sweep && this.eq.sweep.end !== Infinity) this.eq.sweep = { phase: "out", placed: true, end: Infinity, dur: 600 };
+    else if (sweep && this.eq.sweep.end === Infinity) this.eq.sweep = { phase: "idle", placed: false, end: 0, dur: 600 };
     const { w, h } = this.stage;
     return spacer.h_full().relative().overflow_hidden()
       .on_size_change((size, cx) => {
