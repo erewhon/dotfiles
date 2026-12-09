@@ -12,12 +12,27 @@ input=$(cat)
 # Herdr's Agent Usage mod reads Claude's limits from this cache: percentages, resets in ms.
 # Written only when Claude Code sent limits (subscribers, after a session's first reply).
 usage_cache="$HOME/.claude/statusline/.usage-cache.json"
-usage_json=$(echo "$input" | jq -c '
+# Per-model weekly limits (Fable) aren't in the input: usage-poll.sh fetches them into this file,
+# started here in the background when it is missing or over five minutes old.
+scoped_cache="$HOME/.claude/statusline/.scoped-cache.json"
+usage_poll="$HOME/.claude/statusline/usage-poll.sh"
+if [ -x "$usage_poll" ] && [ -z "$(find "$scoped_cache" -maxdepth 0 -mmin -5 2>/dev/null)" ]; then
+  # Touch first so a slow or failing poll isn't started again on every redraw.
+  mkdir -p "${scoped_cache%/*}" && { [ -f "$scoped_cache" ] && touch "$scoped_cache" || printf '{}' > "$scoped_cache"; }
+  nohup "$usage_poll" >/dev/null 2>&1 </dev/null &
+  disown 2>/dev/null
+fi
+scoped_json=$(jq -c 'if type == "object" then . else {} end' "$scoped_cache" 2>/dev/null)
+[ -n "$scoped_json" ] || scoped_json='{}'
+usage_json=$(echo "$input" | jq -c --argjson scoped "$scoped_json" '
   (.rate_limits // {}) as $r
   | select($r.seven_day != null or $r.five_hour != null)
   | (if $r.seven_day then {sevenDay: ($r.seven_day.used_percentage | round), sevenDayResets: ($r.seven_day.resets_at * 1000)} else {} end)
   + (if $r.five_hour then {fiveHour: ($r.five_hour.used_percentage | round), fiveHourResets: ($r.five_hour.resets_at * 1000)} else {} end)
+  + ($scoped | with_entries(select(.key == "fable" or .key == "fableResets")))
 ' 2>/dev/null)
+rate_fable=$(printf '%s' "$scoped_json" | jq -r '.fable // empty' 2>/dev/null)
+resets_fable=$(printf '%s' "$scoped_json" | jq -r '(.fableResets // empty) / 1000 | floor' 2>/dev/null)
 if [ -n "$usage_json" ]; then
   mkdir -p "${usage_cache%/*}" && printf '%s' "$usage_json" > "$usage_cache.$$" && mv "$usage_cache.$$" "$usage_cache"
 fi
@@ -141,6 +156,9 @@ rate_segment() {
   [ -n "$left" ] && printf ' %s↻%s%s' "$dim" "$left" "$reset"
 }
 rate_7d_segment=$(rate_segment 7d "$rate_7d" "$resets_7d")
+# The weekly Fable allowance, once usage-poll.sh has read it (absent on accounts without one).
+rate_fable_segment=""
+[ -n "$rate_fable" ] && rate_fable_segment=$(rate_segment fable "$rate_fable" "$resets_fable")
 {{ end -}}
 
 # Git branch
@@ -162,7 +180,7 @@ printf '\n'
 # Line 2: meters
 line2="$context_segment"
 {{ if $host.is_personal -}}
-for seg in "$rate_7d_segment"; do
+for seg in "$rate_7d_segment" "$rate_fable_segment"; do
   [ -z "$seg" ] && continue
   [ -n "$line2" ] && line2+="  "
   line2+="$seg"

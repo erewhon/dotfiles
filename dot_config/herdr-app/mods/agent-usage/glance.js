@@ -15,7 +15,7 @@
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { readTextFile, exec, home, appHome, theme, settings, layout, run, checking, agents, shared, setShared, machines, window as app } from "herdr";
-import { fromCache, codexLast, codexPick, sampledCodexWeek, widgetRows, widgetForecast, levelColor } from "./limits.js";
+import { fromCache, fableOf, codexLast, codexPick, sampledCodexWeek, widgetRows, widgetForecast, levelColor } from "./limits.js";
 import { WEEK_MS } from "./pace.js";
 import { sh } from "./sh.js";
 
@@ -178,7 +178,10 @@ export default class Glance {
       if (c === null) return null;
       if (c && typeof c === "object") {
         const w = c.week;
-        return w && w.pct != null ? { pct: w.pct, resets: w.resets, samples: w.samples ?? [], fiveHour: c.fiveHour ?? null, at: c.at ?? null, checked: true } : null;
+        // dotfiles: the collector knows nothing of Fable; its allowance comes from the cache file.
+        let fable = null;
+        try { fable = fableOf(JSON.parse(await readTextFile(CACHE()))); } catch {}
+        return w && w.pct != null ? { pct: w.pct, resets: w.resets, samples: w.samples ?? [], fiveHour: c.fiveHour ?? null, fable, at: c.at ?? null, checked: true } : null;
       }
     } catch {}
     let reading, at = null;

@@ -53,6 +53,13 @@ export function dryAt(ms) { return Math.round(ms / HALF_HOUR) * HALF_HOUR; }
 // reading (`week.seen`): then the peak is what it believes, and the 7-day reading may be an idle
 // session's. collect.mjs's rule without a state folder (claudeStep(null)): the widget's fallback
 // when node can't run the collector's limits step.
+// dotfiles: a cache's Fable allowance ({ pct, resets }), or null.
+export function fableOf(c) {
+  if (!c || typeof c.fable !== "number") return null;
+  const resets = typeof c.fableResets === "number" ? c.fableResets : null;
+  return { pct: c.fable, resets };
+}
+
 export function fromCache(text) {
   let c;
   try { c = JSON.parse(text); } catch { return null; }
@@ -69,7 +76,9 @@ export function fromCache(text) {
     for (const s of samples) pct = Math.max(pct, s[1]);
   }
   const fiveHour = typeof c.fiveHour === "number" ? { pct: c.fiveHour, resets: ms(c.fiveHourResets) } : null;
-  return { pct, resets, samples, fiveHour };
+  // dotfiles: the weekly Fable allowance, written by ~/.claude/statusline/usage-poll.sh.
+  const fable = fableOf(c);
+  return { pct, resets, samples, fiveHour, fable };
 }
 
 // The widget's Codex, by collect.mjs's rules: readings of a window whose resets are this close
@@ -249,6 +258,7 @@ export function widgetRows(claude, codex, now) {
   };
   add("claude", "Claude", claude, WEEK_MS);
   add("claude", "Claude 5h", claude?.fiveHour, 5 * HOUR_MS);
+  add("claude", "Fable", claude?.fable, WEEK_MS); // dotfiles
   add("codex", "Codex", codex?.week, WEEK_MS);
   if (codex?.short) add("codex", `Codex ${dur(codex.short.windowMs)}`, codex.short, codex.short.windowMs);
   const ranked = byDanger(blocks, (x) => x.b);
@@ -259,7 +269,7 @@ export function widgetRows(claude, codex, now) {
     const { label, weekly, b } = worst;
     const stale = agent === "claude" && old;
     const reading = agent === "claude" ? claude : codex?.week;
-    const bu = weekly && !stale ? burn(reading, reading.at ?? now, now) : null;
+    const bu = weekly && !stale && label !== "Fable" ? burn(reading, reading.at ?? now, now) : null; // dotfiles: no Fable samples
     const words = stale ? `as of ${WEEKDAYS[new Date(claude.at).getDay()]} ${clock(claude.at)}` : short(b, now);
     rows.push({ agent, label, weekly, primary: worst === ranked[0], pct: Math.round(b.pct), even: Math.round(b.even * 2) / 2,
       level: b.level, old: stale, words, rate: bu ? `${formatRate(bu.perHour)}%/h` : null });
