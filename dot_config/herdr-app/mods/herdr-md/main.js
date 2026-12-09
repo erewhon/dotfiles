@@ -58,7 +58,11 @@ const BODY = () => settings().font_family || "Geist";
 const SIZE = { body: 15, h1: 34, h2: 26, h3: 21, h4: 18, h5: 16, h6: 15 };
 // MathJax lays math out in ex, at half an em: this sets display math to the body text size.
 const MATH_EX = SIZE.body / 2;
-const MAX_W = 960, PAD = 64, TOP = 28;
+// dotfiles: PAD is a `let` and SIZE is changed in place for the journal column (init), which is
+// a narrow side panel: document sizes read too large there.
+const MAX_W = 960, TOP = 28;
+let PAD = 64;
+const JOURNAL_SIZE = { body: 12.5, h1: 18, h2: 14.5, h3: 13.5, h4: 13, h5: 12.5, h6: 12.5 }, JOURNAL_PAD = 40;
 // The height assumed for a row not yet measured; a spacer() takes it too, so positions agree.
 const ROW_GUESS = 40;
 // Scroll animation, done natively by GPUI's transition on the content's `top`:
@@ -225,7 +229,7 @@ export default class Md extends View {
     this.remember(this.file);
     // dotfiles: journal mode.
     this.journal = Boolean(props()?.journal); this.journalKey = null; this.journalBusy = false;
-    if (this.journal) { this.followJournal(cx); cx.timer.every(10000, cx => this.followJournal(cx)); }
+    if (this.journal) { Object.assign(SIZE, JOURNAL_SIZE); PAD = JOURNAL_PAD; this.colW = MAX_W - PAD * 2; this.followJournal(cx); cx.timer.every(10000, cx => this.followJournal(cx)); }
     readTextFile(CURSOR_PREF()).catch(() => null).then(text => { const p = parseCursorPref(text); this.look = p.look; this.cmotion = p.motion; this.numbers = p.numbers; cx.notify(); });
     this.load(cx);
     this.watch(cx);
