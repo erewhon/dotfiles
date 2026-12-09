@@ -261,10 +261,34 @@
         }
       ]
     },
+    "agent_theme": {
+      "kind": "choice",
+      "label": "Agent character theme",
+      "description": "Which set of characters Auto picks from on agent cards.",
+      "default": "pixel",
+      "choices": [
+        {
+          "value": "pixel",
+          "label": "Pixel art"
+        },
+        {
+          "value": "fantasy",
+          "label": "Fantasy"
+        },
+        {
+          "value": "anime",
+          "label": "Anime"
+        },
+        {
+          "value": "all",
+          "label": "All"
+        }
+      ]
+    },
     "agent_sprite": {
       "kind": "choice",
-      "label": "Agent sprite",
-      "description": "The pixel character on agent cards (Auto picks one per agent).",
+      "label": "Agent character",
+      "description": "Auto varies per agent; a number fixes one from the theme (Pixel: robot, cat, duck, ghost. Fantasy: wizard, elf, knight. Anime: Sakura, Kaito, Neko).",
       "default": "auto",
       "choices": [
         {
@@ -272,20 +296,20 @@
           "label": "Auto"
         },
         {
-          "value": "robot",
-          "label": "Robot"
+          "value": "1",
+          "label": "#1"
         },
         {
-          "value": "cat",
-          "label": "Cat"
+          "value": "2",
+          "label": "#2"
         },
         {
-          "value": "duck",
-          "label": "Duck"
+          "value": "3",
+          "label": "#3"
         },
         {
-          "value": "ghost",
-          "label": "Ghost"
+          "value": "4",
+          "label": "#4"
         }
       ]
     },

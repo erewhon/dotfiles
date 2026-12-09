@@ -16,16 +16,28 @@ export const IDLE_AFTER = [
   { ms: 4 * 3600000, label: "4 hours" },
 ];
 export const hideIdle = () => shared("agents.hideIdle") === true;
-// Pixel-art agent cards: layout options `agent_style` (list | cards), `agent_sprite`
-// (auto | robot | cat | duck | ghost) and `sleep_dim` (off | light | medium | heavy). Sprites are two-frame SVGs in ./sprites (make_sprites.py).
-const SPRITES = ["robot", "cat", "duck", "ghost"];
+// Agent cards: layout options `agent_style` (list | cards), `agent_theme` (pixel | fantasy |
+// anime | all: the pool Auto draws from), `agent_sprite` (auto | 1..4: a place in the theme) and `sleep_dim`
+// (off | light | medium | heavy). Frames are SVGs in ./sprites: the pixel theme from
+// make_sprites.py, the vector themes from make_themes.py.
+const THEMES = {
+  pixel: ["robot", "cat", "duck", "ghost"],
+  fantasy: ["wizard", "elf", "knight"],
+  anime: ["sakura", "kaito", "neko"],
+};
+const SPRITES = Object.values(THEMES).flat();
+// Vector sprites carry more detail than a 16px grid, so they fill the sprite box.
+const VECTOR = new Set([...THEMES.fantasy, ...THEMES.anime]);
 const cardsOn = () => layoutOptions().agent_style === "cards";
 function spriteFor(a) {
-  const chosen = layoutOptions().agent_sprite;
-  if (SPRITES.includes(chosen)) return chosen;
+  const options = layoutOptions();
+  const pool = THEMES[options.agent_theme] ?? (options.agent_theme === "all" ? SPRITES : THEMES.pixel);
+  // A choice holds six values at most, so one character is picked by its place in the theme.
+  const fixed = pool[Number(options.agent_sprite) - 1];
+  if (fixed) return fixed;
   let h = 0;
   for (const ch of a.address) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return SPRITES[h % SPRITES.length];
+  return pool[h % pool.length];
 }
 // Sprites with no s2 frame sleep perfectly still (see sprites/make_sprites.py).
 const STILL_IDLE = new Set(["cat", "ghost"]);
@@ -280,7 +292,8 @@ export class AgentList {
     const spec = CARD[status];
     const color = t[status] ?? t.dim;
     const name = spriteFor(a);
-    const frame = f => image(`mods/my-sheet-side/sprites/${name}-${f}.svg`).absolute().top(5).left(5).size(40);
+    const inset = VECTOR.has(name) ? 1 : 5;
+    const frame = f => image(`mods/my-sheet-side/sprites/${name}-${f}.svg`).absolute().top(inset).left(inset).size(50 - 2 * inset);
     const title = detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     const toggle = (_e, cx) => {
