@@ -14,7 +14,7 @@
 
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { readTextFile, exec, home, appHome, theme, settings, layout, run, checking, agents, shared, setShared, window as app } from "herdr";
+import { readTextFile, exec, home, appHome, theme, settings, layout, run, checking, agents, shared, setShared, machines, window as app } from "herdr";
 import { fromCache, codexLast, codexPick, sampledCodexWeek, widgetRows, widgetForecast, levelColor } from "./limits.js";
 import { WEEK_MS } from "./pace.js";
 import { sh } from "./sh.js";
@@ -27,6 +27,9 @@ const SNAPSHOT = () => `${home()}/.local/state/herdr-usage/view.json`;
 const CODEX_SESSIONS = () => `${home()}/.codex/sessions`;
 const DASHBOARD_LIMITS = "agent-usage.limits";
 const TICK = 60_000;
+// dotfiles: prints a machine's cache file after its modification time in seconds (GNU stat, else BSD's).
+const REMOTE_CACHE = 'f="$HOME/.claude/statusline/.usage-cache.json"; [ -f "$f" ] || exit 1; '
+  + '(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f") && cat "$f"';
 const CODEX_EVERY = 5 * 60_000;
 // The newest Codex session file of the last two day folders (<year>/<month>/<day>), and the last
 // lines of its tail with a reading (codexLast picks the newest that is no copy). The folder is the
@@ -148,7 +151,27 @@ export default class Glance {
 
   // Claude's reading: the collector's limits step, else the cache file alone (the highest of the
   // window, fromCache).
+  // dotfiles: Claude often runs on another machine than the window (agents on a server, Herdr on
+  // a laptop), and the limits are the account's, so the newest reading of this computer and of
+  // every connected machine is the one shown.
   async readClaude() {
+    const others = machines().filter((m) => m.name !== null && m.layout === "ready").map((m) => this.readClaudeOn(m.name));
+    const all = (await Promise.all([this.readClaudeHere(), ...others])).filter(Boolean);
+    return all.reduce((best, r) => (!best || (r.at ?? 0) > (best.at ?? 0) ? r : best), null);
+  }
+
+  // dotfiles: a connected machine's statusline cache: its age (stat) on the first line, then the file.
+  async readClaudeOn(on) {
+    try {
+      const r = await exec("sh", ["-c", REMOTE_CACHE], { on, timeout: 8000 });
+      if (r.code !== 0) return null;
+      const cut = r.stdout.indexOf("\n"), s = Number(r.stdout.slice(0, cut).trim());
+      const reading = fromCache(r.stdout.slice(cut + 1));
+      return reading && Number.isFinite(s) ? { ...reading, at: s * 1000 } : null;
+    } catch { return null; }
+  }
+
+  async readClaudeHere() {
     try {
       const r = await exec("node", [COLLECT(), "--limits"], { timeout: LIMITS_TIMEOUT });
       const c = r.code === 0 ? JSON.parse(r.stdout)?.limits?.claude : undefined;
