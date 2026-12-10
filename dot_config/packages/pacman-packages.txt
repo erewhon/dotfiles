@@ -41,7 +41,7 @@ neovide
 
 # Version control
 jujutsu
-lazyjj
+# lazyjj  # disabled along with the Brewfile entry: unused
 
 # Development
 age
