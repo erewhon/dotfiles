@@ -31,7 +31,8 @@ path=(
     ~/bin
     ~/.local/bin
     ~/.cargo/bin
-    ~/.config/doom-emacs/bin
+    ~/.config/emacs/bin          # Doom's CLI (doom sync, doom doctor)
+    ~/.config/doom-emacs/bin     # older Doom location (chemacs layout), if still present
     ~/.krew/bin
     /usr/local/bin
     /usr/local/sbin

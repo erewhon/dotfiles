@@ -163,7 +163,9 @@ brew "stern"
 brew "vcluster"
 
 # Fonts (brew installs font casks on Linux too, into ~/.local/share/fonts)
+cask "font-et-book"                   # ETBembo: Doom's variable-pitch font (dot_doom.d/config.el)
 cask "font-jetbrains-mono-nerd-font"
+cask "font-symbols-only-nerd-font"     # Symbols Nerd Font Mono: Doom's icons (doom doctor)
 
 {{ if $host.is_personal -}}
 # Personal tools
