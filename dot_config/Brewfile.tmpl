@@ -1,11 +1,11 @@
 # Homebrew Brewfile — managed by chezmoi
 # `brew bundle --file=~/.config/Brewfile`
+# Retired packages go in Brewfile-retired: they are uninstalled at the next apply.
 {{ $host := includeTemplate "host-profile" . | fromJson -}}
 
 # Taps
-tap "adembc/tap"
 tap "derailed/k9s"
-# smithy tools (agent-monitor, pitf, tokenator, llm-router, orpheus-say) moved
+# smithy tools (pitf, tokenator, llm-router, orpheus-say) moved
 # here from erewhon/tap 2026-10-20. The URL is required: the tap is on
 # code.middlefork.org, not GitHub.
 tap "smithy/tap", "https://code.middlefork.org/smithy/homebrew-tap"
@@ -113,7 +113,6 @@ brew "sesh"
 brew "tmux"
 
 # Networking & remote
-brew "adembc/tap/lazyssh"
 brew "autossh"
 brew "posting"
 brew "mq"
@@ -168,9 +167,6 @@ cask "font-jetbrains-mono-nerd-font"
 cask "font-symbols-only-nerd-font"     # Symbols Nerd Font Mono: Doom's icons (doom doctor)
 
 {{ if $host.is_personal -}}
-# Personal tools
-brew "smithy/tap/agent-monitor"
-
 # Fun & entertainment
 brew "asciiquarium"
 brew "cmatrix"

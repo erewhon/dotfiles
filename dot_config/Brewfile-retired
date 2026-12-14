@@ -1,0 +1,9 @@
+# Packages retired from the Brewfile. run_onchange_20-brew-bundle uninstalls
+# each one that is still installed, before `brew bundle`; anything else
+# installed by hand is left alone. Same syntax as the Brewfile: brew, cask, tap.
+# A tap is untapped only once nothing installed comes from it.
+
+brew "aider"
+brew "lazyssh"
+brew "agent-monitor"
+tap "adembc/tap"

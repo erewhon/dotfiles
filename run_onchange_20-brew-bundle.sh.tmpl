@@ -1,5 +1,6 @@
 #!/bin/sh
 # {{ include "dot_config/Brewfile.tmpl" | sha256sum }}
+# {{ include "dot_config/Brewfile-retired" | sha256sum }}
 # Run brew bundle when Brewfile changes.
 
 {{ $host := includeTemplate "host-profile" . | fromJson -}}
@@ -38,6 +39,34 @@ if [ -d "$(brew --prefix)/lib/node_modules/@earendil-works/pi-coding-agent" ] &&
     command -v npm >/dev/null 2>&1; then
     echo "[20-brew-bundle] replacing npm-installed pi with the brew formula"
     npm uninstall -g @earendil-works/pi-coding-agent || true
+fi
+
+# Retired packages (Brewfile-retired): uninstall the ones still installed.
+# Hand-installed packages not in the Brewfile are left alone, so this is not
+# `brew bundle cleanup`. Taps last, and only when nothing installed uses them.
+retired="$HOME/.config/Brewfile-retired"
+if [ -f "$retired" ]; then
+    sed -n -E 's/^(brew|cask|tap) "([^"]*)".*/\1 \2/p' "$retired" |
+        sort -s -k1,1 |
+        while read -r kind name; do
+            case "$kind" in
+            brew)
+                if brew list --formula "$name" >/dev/null 2>&1; then
+                    echo "[20-brew-bundle] uninstalling retired formula $name"
+                    brew uninstall --formula "$name" || echo "[20-brew-bundle] warning: could not uninstall $name"
+                fi ;;
+            cask)
+                if brew list --cask "$name" >/dev/null 2>&1; then
+                    echo "[20-brew-bundle] uninstalling retired cask $name"
+                    brew uninstall --cask "$name" || echo "[20-brew-bundle] warning: could not uninstall $name"
+                fi ;;
+            tap)
+                if brew tap | grep -qx "$name"; then
+                    echo "[20-brew-bundle] untapping retired tap $name"
+                    brew untap "$name" || echo "[20-brew-bundle] warning: $name still in use, left tapped"
+                fi ;;
+            esac
+        done
 fi
 
 echo "[20-brew-bundle] running brew bundle..."

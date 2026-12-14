@@ -1,0 +1,28 @@
+#!/bin/sh
+# e [FILE...]: open files in Emacs.
+#
+# With an Emacs server running, a new frame of it (emacsclient); without one,
+# a plain Emacs. Either way it returns at once in a graphical session. With no
+# display (a tty, or ssh without a forwarded display) it opens in this
+# terminal and waits until you leave it.
+
+graphical() {
+    [ -n "${SSH_CONNECTION:-}" ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && return 1
+    [ "$(uname)" = Darwin ] && return 0
+    [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]
+}
+
+# `-a false`: if no server answers, emacsclient runs false and fails.
+if emacsclient -a false --eval nil >/dev/null 2>&1; then
+    if graphical; then
+        exec emacsclient --no-wait --create-frame "$@"
+    fi
+    exec emacsclient --tty "$@"
+fi
+
+if graphical; then
+    # Detached, like emacsclient --no-wait: closing the terminal leaves it open.
+    nohup emacs "$@" >/dev/null 2>&1 </dev/null &
+    exit 0
+fi
+exec emacs -nw "$@"

@@ -9,7 +9,6 @@ alias p=pushd
 
 # Shortcuts
 alias s=ssh
-alias e='emacsclient --no-wait --create-frame'
 alias mc='mc -x'
 alias play=ansible-playbook
 
