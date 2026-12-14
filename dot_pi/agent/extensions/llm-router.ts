@@ -17,6 +17,18 @@
  *   LLM_ROUTER_CATALOG_URL  catalog document (default <base origin>/.well-known/opencode)
  *   LLM_ROUTER_API_KEY      personal access token; when unset the key comes
  *                           from `ho secret get llm-router/pi-api-key`
+ *   LLM_ROUTER_ANTHROPIC_PASSTHROUGH
+ *                           "1" forces, "0" disables the Anthropic redirect
+ *                           below; unset, it is on only for llm.bcc.sh
+ *
+ * Pi's built-in `anthropic` provider is also pointed at the router, whose
+ * /v1/messages passthrough forwards the request byte-for-byte to
+ * api.anthropic.com with the caller's own x-api-key (the router adds none and
+ * does not check a router token on that path). Prompt caching and thinking
+ * work as they do direct; the router logs the usage and cache splits, so
+ * Anthropic spend shows on the dashboard and in Tokenator. The key is
+ * ANTHROPIC_API_KEY, or `ho secret get anthropic/api_key` when that is unset.
+ * These models are not zero-retention: choosing `anthropic/...` is the opt-in.
  *
  * The router does not publish capabilities yet, so every model is registered
  * as text-only and non-reasoning unless the catalog says otherwise. Correct a
@@ -153,4 +165,15 @@ export default async function (pi: ExtensionAPI) {
 			return models;
 		},
 	});
+
+	// Redirect only: baseUrl (and the key source) change, the built-in catalog,
+	// API implementation and compat settings stay Pi's own.
+	const origin = new URL(BASE_URL).origin;
+	const passthrough = process.env.LLM_ROUTER_ANTHROPIC_PASSTHROUGH;
+	if (passthrough === "1" || (passthrough !== "0" && origin === "https://llm.bcc.sh")) {
+		pi.registerProvider("anthropic", {
+			baseUrl: origin,
+			...(process.env.ANTHROPIC_API_KEY ? {} : { apiKey: "!ho secret get anthropic/api_key" }),
+		});
+	}
 }

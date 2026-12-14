@@ -17,5 +17,5 @@ Give each reviewer this task, filling in the blanks from this session: the repos
 
 When the review comes back:
 1. Show the findings as returned, grouped by reviewer. For "all", add a short merged list first, marking findings that more than one reviewer raised.
-2. If a reviewer failed (for example a 403 token_scope_denied or a missing API key), say exactly that and which environment variable it needs (LLM_ROUTER_API_KEY with ZDR scope for kimi and opus; ANTHROPIC_API_KEY for fable). Do not silently fall back to another model.
+2. If a reviewer failed (for example a 403 token_scope_denied or a missing API key), say exactly that and which environment variable it needs (LLM_ROUTER_API_KEY with ZDR scope for kimi and opus; ANTHROPIC_API_KEY or the ho secret anthropic/api_key for fable). Do not silently fall back to another model.
 3. Stop and ask me which findings to fix. Do not start fixing.

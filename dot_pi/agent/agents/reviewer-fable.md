@@ -1,6 +1,6 @@
 ---
 name: reviewer-fable
-description: Independent code review by Claude Fable on the direct Anthropic API (needs ANTHROPIC_API_KEY); read-only, findings with file:line
+description: Independent code review by Claude Fable on the Anthropic API, through the router passthrough (key: ANTHROPIC_API_KEY, or `ho secret get anthropic/api_key`); read-only, findings with file:line
 tools: read, grep, find, ls, bash
 model: anthropic/claude-fable-5-2
 ---
