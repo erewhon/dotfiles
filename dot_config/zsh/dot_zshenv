@@ -1,0 +1,10 @@
+# -*- Mode: sh -*-
+#
+# zsh reads $ZDOTDIR/.zshenv INSTEAD of ~/.zshenv when ZDOTDIR is already in
+# the environment. A shell started by a process that inherited ZDOTDIR but not
+# the rest of ~/.zshenv's exports (a terminal app relaunched from a trimmed
+# environment, say) would otherwise skip the XDG defaults, Homebrew and PATH
+# setup, and rc.d would then try to create "/zsh". ~/.zshenv is safe to run
+# again: every export there has a default and `path` is deduplicated.
+#
+[[ -r "$HOME/.zshenv" ]] && source "$HOME/.zshenv"
