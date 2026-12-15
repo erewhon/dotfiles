@@ -1,0 +1,4 @@
+# proj-status per-user settings. Tokens are `ho secret` refs, resolved when needed.
+[forge_tokens]
+"https://code.bcc.sh" = "code-internal/web-token"
+"https://code.middlefork.org" = "code-public/web-token"
