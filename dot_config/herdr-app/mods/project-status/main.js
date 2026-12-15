@@ -158,7 +158,36 @@ export default class ProjectStatus extends View {
     return v_flex().children(rows);
   }
 
-  // Sections this panel does not draw yet (issues, PRs, Jira, heatmap) show their status only.
+  // Issues and PRs: one row each, newest-updated first as gh returns them; a click opens it.
+  github(kind, s, t) {
+    const title = kind === "prs" ? "Pull requests" : "Issues";
+    if (s.status === "error") return this.sectionError(title, s, t);
+    const d = s.data, rows = [this.title(`${title} · ${d.total} open`, t)];
+    if (!d.items.length) rows.push(this.line(t, "✓", t.ansi2, `No open ${kind === "prs" ? "pull requests" : "issues"}`));
+    d.items.slice(0, kind === "prs" ? 10 : 8).forEach((it, i) => {
+      let glyph = "○", color = t.ansi2, extra = ago(it.updated_at);
+      if (kind === "prs") {
+        ({ glyph, color } = it.checks === "none" ? { glyph: "·", color: t.dim } : mark(it.checks, t));
+        const review = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "review" }[it.review];
+        extra = [it.draft ? "draft" : review, it.author].filter(Boolean).join(" · ");
+      } else if (it.labels.length) extra = it.labels.map((l) => l.name).slice(0, 2).join(", ");
+      rows.push(h_flex().id(`${kind}-${i}`).rounded(5).cursor_pointer().hover((st) => st.bg(t.hover))
+        .on_click(() => this.open(it.url))
+        .child(h_flex().flex_1().min_w(0).gap(8).items_center().py(2)
+          .child(div().w(14).flex_none().text_color(color).child(glyph))
+          .child(div().flex_none().text_size(11).text_color(t.dim).child(`#${it.number}`))
+          .child(div().flex_1().min_w(0).truncate().text_color(it.draft ? t.muted : t.foreground).child(it.title))
+          .when(Boolean(extra), (el) => el.child(div().flex_none().max_w(140).truncate().text_size(11).text_color(t.dim).child(extra)))));
+    });
+    const more = d.total - Math.min(d.items.length, kind === "prs" ? 10 : 8);
+    if (more > 0) rows.push(div().id(`${kind}-more`).pl(22).py(2).text_size(11.5).text_color(t.dim).cursor_pointer()
+      .hover((st) => st.text_color(t.foreground))
+      .on_click(() => this.open(`https://github.com/${d.repo}/${kind === "prs" ? "pulls" : "issues"}`))
+      .child(`${more} more on GitHub`));
+    return v_flex().children(rows);
+  }
+
+  // Sections this panel does not draw yet (Jira, heatmap) show their status only.
   generic(name, s, t) {
     if (s.status === "error") return this.sectionError(name, s, t);
     const items = Array.isArray(s.data?.items) ? s.data.items : null;
@@ -176,7 +205,8 @@ export default class ProjectStatus extends View {
     if (!r) return div().p(12).text_size(12).text_color(t.dim).child("Loading…");
     const out = [];
     if (r.config_error) out.push(this.line(t, "!", t.ansi1, `Config: ${r.config_error}`));
-    const draw = { vcs: (s) => this.vcs(s, t), ci: (s) => this.ci(s, t), deploy: (s) => this.deploy(s, t) };
+    const draw = { vcs: (s) => this.vcs(s, t), ci: (s) => this.ci(s, t), deploy: (s) => this.deploy(s, t),
+      issues: (s) => this.github("issues", s, t), prs: (s) => this.github("prs", s, t) };
     for (const [name, s] of Object.entries(r.sections ?? {})) {
       if (s.status === "absent") continue;
       out.push((draw[name] ?? ((s) => this.generic(name, s, t)))(s));
