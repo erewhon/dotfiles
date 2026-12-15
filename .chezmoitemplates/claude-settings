@@ -142,9 +142,7 @@
     "code-review@claude-plugins-official": true,
     "claude-mem@thedotmack": true,
     "typescript-lsp@claude-plugins-official": true,
-    "filetree@claude-code-filetree": true,
     "blast-radius@claude-code-playground-mods": false,
-    "replay-theater@claude-code-playground-mods": true,
     "savvy-progress@claude-kit": true
   },
   "extraKnownMarketplaces": {
@@ -158,12 +156,6 @@
       "source": {
         "source": "github",
         "repo": "hellosverre/claude-skins"
-      }
-    },
-    "claude-code-filetree": {
-      "source": {
-        "source": "github",
-        "repo": "data-goblin/claude-code-filetree"
       }
     },
     "claude-code-playground-mods": {
@@ -187,16 +179,6 @@
     }
   },
 {{- end }}
-  "pluginConfigs": {
-    "filetree@claude-code-filetree": {
-      "options": {
-        "activity": "reads and writes",
-        "glyphs": "auto",
-        "follow": "on",
-        "column": "date"
-      }
-    }
-  },
   "tui": "fullscreen",
   "skipWorkflowUsageWarning": true,
   "switchModelsOnFlag": false,

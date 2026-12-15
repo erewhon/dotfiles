@@ -158,8 +158,10 @@ export default class Tabs extends View {
     const { w, h } = this.stage;
     return spacer.h_full().relative().overflow_hidden()
       .on_size_change((size, cx) => {
-        if (Math.abs(size.width - w) <= 1 && Math.abs(size.height - h) <= 1) return;
-        this.stage = { w: size.width, h: size.height };
+        // Sizes arrive in window px; the skyline is drawn in the px we write, which zoom scales.
+        const zoom = settings().zoom, sw = size.width / zoom, sh = size.height / zoom;
+        if (Math.abs(sw - w) <= 1 && Math.abs(sh - h) <= 1) return;
+        this.stage = { w: sw, h: sh };
         cx.notify();
       })
       .children(this.eq.render(8, w - DANCER_WIDTH - 8, h, t.chrome))
