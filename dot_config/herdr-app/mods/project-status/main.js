@@ -160,34 +160,60 @@ export default class ProjectStatus extends View {
 
   // Issues and PRs: one row each, newest-updated first as gh returns them; a click opens it.
   github(kind, s, t) {
-    const title = kind === "prs" ? "Pull requests" : "Issues";
-    if (s.status === "error") return this.sectionError(title, s, t);
-    const d = s.data, rows = [this.title(`${title} · ${d.total} open`, t)];
+    const jira = s.data?.provider === "jira", shown = kind === "prs" ? 10 : jira ? 10 : 8;
+    const title = kind === "prs" ? "Pull requests" : jira ? `Jira · ${s.data.repo}` : "Issues";
+    if (s.status === "error") return this.sectionError(kind === "prs" ? title : "Issues", s, t);
+    const d = s.data, rows = [this.title(`${title} · ${d.total}${d.more ? "+" : ""} open`, t)];
     if (!d.items.length) rows.push(this.line(t, "✓", t.ansi2, `No open ${kind === "prs" ? "pull requests" : "issues"}`));
-    d.items.slice(0, kind === "prs" ? 10 : 8).forEach((it, i) => {
+    d.items.slice(0, shown).forEach((it, i) => {
       let glyph = "○", color = t.ansi2, extra = ago(it.updated_at);
       if (kind === "prs") {
         ({ glyph, color } = it.checks === "none" ? { glyph: "·", color: t.dim } : mark(it.checks, t));
         const review = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "review" }[it.review];
         extra = [it.draft ? "draft" : review, it.author].filter(Boolean).join(" · ");
+      } else if (jira) {
+        const active = /progress|review|testing/i.test(it.status ?? "");
+        glyph = active ? "●" : "○"; color = active ? t.blocked : t.dim; extra = it.status;
       } else if (it.labels.length) extra = it.labels.map((l) => l.name).slice(0, 2).join(", ");
       rows.push(h_flex().id(`${kind}-${i}`).rounded(5).cursor_pointer().hover((st) => st.bg(t.hover))
         .on_click(() => this.open(it.url))
         .child(h_flex().flex_1().min_w(0).gap(8).items_center().py(2)
           .child(div().w(14).flex_none().text_color(color).child(glyph))
-          .child(div().flex_none().text_size(11).text_color(t.dim).child(`#${it.number}`))
+          .child(div().flex_none().text_size(11).text_color(t.dim).child(it.key ?? `#${it.number}`))
           .child(div().flex_1().min_w(0).truncate().text_color(it.draft ? t.muted : t.foreground).child(it.title))
           .when(Boolean(extra), (el) => el.child(div().flex_none().max_w(140).truncate().text_size(11).text_color(t.dim).child(extra)))));
     });
-    const more = d.total - Math.min(d.items.length, kind === "prs" ? 10 : 8);
-    if (more > 0) rows.push(div().id(`${kind}-more`).pl(22).py(2).text_size(11.5).text_color(t.dim).cursor_pointer()
+    const more = d.total - Math.min(d.items.length, shown);
+    if (more > 0 && jira) rows.push(div().pl(22).py(2).text_size(11.5).text_color(t.dim).child(`${more}${d.more ? "+" : ""} more in Jira`));
+    else if (more > 0) rows.push(div().id(`${kind}-more`).pl(22).py(2).text_size(11.5).text_color(t.dim).cursor_pointer()
       .hover((st) => st.text_color(t.foreground))
       .on_click(() => this.open(`https://github.com/${d.repo}/${kind === "prs" ? "pulls" : "issues"}`))
       .child(`${more} more on GitHub`));
     return v_flex().children(rows);
   }
 
-  // Sections this panel does not draw yet (Jira, heatmap) show their status only.
+  // GitHub-profile grid: a column per week, Sunday on top; proj-status supplies the levels.
+  heatmap(s, t) {
+    if (s.status === "error") return this.sectionError("Activity", s, t);
+    const d = s.data, cell = 5, gap = 1.5;
+    const shade = ["", "50", "88", "c0", ""];
+    const color = (n) => {
+      const level = d.levels.filter((x) => n >= x).length;
+      return level === 0 ? t.raised : t.ansi2 + shade[level];
+    };
+    const weeks = [];
+    for (let w = 0; w * 7 < d.days.length; w++) {
+      weeks.push(v_flex().gap(gap).flex_none().children(d.days.slice(w * 7, w * 7 + 7)
+        .map((n) => div().size(cell).rounded(1).bg(color(n)))));
+    }
+    const busy = d.days.filter(Boolean).length;
+    return v_flex().child(this.title(`Activity · ${d.mine_only ? "my commits" : "commits"}`, t))
+      .child(h_flex().gap(gap).py(4).children(weeks))
+      .child(div().text_size(11).text_color(t.dim)
+        .child(`${d.total} in the last year · ${busy} active days · up to ${d.max} a day`));
+  }
+
+  // Sections this panel does not draw yet show their status only.
   generic(name, s, t) {
     if (s.status === "error") return this.sectionError(name, s, t);
     const items = Array.isArray(s.data?.items) ? s.data.items : null;
@@ -206,7 +232,7 @@ export default class ProjectStatus extends View {
     const out = [];
     if (r.config_error) out.push(this.line(t, "!", t.ansi1, `Config: ${r.config_error}`));
     const draw = { vcs: (s) => this.vcs(s, t), ci: (s) => this.ci(s, t), deploy: (s) => this.deploy(s, t),
-      issues: (s) => this.github("issues", s, t), prs: (s) => this.github("prs", s, t) };
+      issues: (s) => this.github("issues", s, t), prs: (s) => this.github("prs", s, t), heatmap: (s) => this.heatmap(s, t) };
     for (const [name, s] of Object.entries(r.sections ?? {})) {
       if (s.status === "absent") continue;
       out.push((draw[name] ?? ((s) => this.generic(name, s, t)))(s));

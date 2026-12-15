@@ -1,3 +1,7 @@
+# jira-cli's token is exported only by an interactive zsh rc file on the work VM;
+# proj-status runs this when JIRA_API_TOKEN is missing (e.g. under Herdr's exec).
+jira_token_command = '''zsh -c 'source ~/.config/zsh/rc.d/99-local.zsh >/dev/null 2>&1; print -r -- "$JIRA_API_TOKEN"' '''
+
 # proj-status per-user settings. Tokens are `ho secret` refs, resolved when needed.
 [forge_tokens]
 "https://code.bcc.sh" = "code-internal/web-token"
