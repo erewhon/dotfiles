@@ -60,6 +60,7 @@
     "f2": "tab.rename",
     "shift-f2": "space.rename",
     "ctrl-shift-j": "layout.toggle:journal",
+    "ctrl-shift-s": "layout.toggle:project",
     "cmd-alt-h": "app.hide_others",
     "cmd-shift-u": "mod.open:agent-usage",
     "cmd-shift-o": {

@@ -1,5 +1,5 @@
-// Clone of the shipped `sheet-tabs` mod (0.1.19) with one addition: a Journal panel button
-// beside Files and Changes that toggles the layout's `journal` column, and (layout option
+// Clone of the shipped `sheet-tabs` mod (0.1.19) with one addition: Journal and Status panel buttons
+// beside Files and Changes that toggle the layout's `journal` and `project` columns, and (layout option
 // `tab_music`) Afterhours' music skyline and dancer in the bar's empty stretch.
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -299,8 +299,9 @@ export default class Tabs extends View {
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const tabRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
-    const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0) + (findNode(root, "journal") ? 80 : 0);
-    const iconWidths = (enabled.filter(panel => panel === "files" || panel === "changes").length + (findNode(root, "journal") ? 1 : 0)) * 32;
+    const columns = ["journal", "project"].filter(id => findNode(root, id));
+    const panelWidths = (enabled.includes("files") ? 64 : 0) + (enabled.includes("changes") ? 86 : 0) + (columns.includes("journal") ? 80 : 0) + (columns.includes("project") ? 74 : 0);
+    const iconWidths = (enabled.filter(panel => panel === "files" || panel === "changes").length + columns.length) * 32;
     const panelLabels = tabRoom >= 110 + panelWidths;
     const panelIcons = panelLabels || tabRoom >= 110 + iconWidths;
     const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
@@ -381,16 +382,16 @@ export default class Tabs extends View {
       .child(globalThis.window.paint_path(rect, Background.linear_gradient(side === "left" ? 270 : 90, `${t.chrome}00`, t.chrome)).absolute().top(0).left(0).size_full());
     const panel = findNode(root, "panel"), body = findNode(root, "panel-body");
     this.syncPanel(space, panel, body, enabled, cx);
-    // The journal is its own column beside the panel (layout.toggle, like ctrl-shift-j), not a stack child.
-    const journal = findNode(root, "journal");
-    const journalButton = () => {
-      const on = !journal.hidden;
-      return h_flex().id("panel-journal").h(28).px(9).gap(6).flex_none().items_center().rounded(7)
-        .accessibility_label("Journal").when(!panelLabels, el => el.tooltip("Journal"))
+    // Journal and Status are their own columns beside the panel (layout.toggle, like ctrl-shift-j/s), not stack children.
+    const journal = findNode(root, "journal"), project = findNode(root, "project");
+    const columnButton = (node, label, icon) => {
+      const on = !node.hidden;
+      return h_flex().id(`panel-${node.id}`).h(28).px(9).gap(6).flex_none().items_center().rounded(7)
+        .accessibility_label(label).when(!panelLabels, el => el.tooltip(label))
         .text_size(12.5).when(on, el => el.bg(t.selected)).text_color(on ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover)).on_mouse_down("left", stop)
-        .on_click(() => run("layout.toggle", { id: "journal" }))
-        .child(svg("mods/workspace-chrome/file-text.svg").size(14)).when(panelLabels, el => el.child("Journal"));
+        .on_click(() => run("layout.toggle", { id: node.id }))
+        .child(svg(icon).size(14)).when(panelLabels, el => el.child(label));
     };
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
@@ -430,7 +431,8 @@ export default class Tabs extends View {
       .child(h_flex().h(TAB_HEIGHT).self_end().flex_none().items_center()
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-        .when(panelIcons && Boolean(journal), el => el.child(journalButton()))
+        .when(panelIcons && Boolean(journal), el => el.child(columnButton(journal, "Journal", "mods/workspace-chrome/file-text.svg")))
+        .when(panelIcons && Boolean(project), el => el.child(columnButton(project, "Status", "mods/workspace-chrome/circle-check.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
           .child(button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, captionSize))

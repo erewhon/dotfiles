@@ -170,6 +170,25 @@
               "min": 280,
               "max": 900,
               "hidden": true
+            },
+            {
+              "id": "project",
+              "type": "column",
+              "children": [
+                {
+                  "id": "project-body-block",
+                  "type": "block",
+                  "content": {
+                    "mod": "project-status"
+                  }
+                }
+              ],
+              "size": {
+                "px": 380
+              },
+              "min": 280,
+              "max": 900,
+              "hidden": true
             }
           ],
           "padding": 8,
