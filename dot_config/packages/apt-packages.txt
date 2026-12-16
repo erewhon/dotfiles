@@ -9,3 +9,6 @@ zsh
 
 # Build tools (required by Linuxbrew)
 build-essential
+
+# Python venvs with the system python3 (Debian/Ubuntu split venv/ensurepip out)
+python3-venv
