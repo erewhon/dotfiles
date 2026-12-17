@@ -2,11 +2,22 @@
 {{- /*
 pi owns ~/.pi/agent/settings.json (theme, default model, lastChangelogVersion,
 and it rewrites the file on every change), so the whole file can't be a
-managed copy. This modify template pins only `packages` to
-dot_config/packages/pi-packages.txt and passes everything else through.
-When the list already matches, stdin is echoed byte-for-byte so pi's own
+managed copy. This modify template pins only `packages` (to
+dot_config/packages/pi-packages.txt) and the `compaction.modelOverrides`
+entries below, and passes everything else through, other overrides included.
+When both already match, stdin is echoed byte-for-byte so pi's own
 formatting is left alone and `chezmoi status` stays quiet.
+
+Compaction overrides: pi compacts at contextWindow - reserveTokens, and the
+default reserve (16384) let an Inkling 2 Mini session reach 188K of its 204.8K
+window, with less room left than one answer needs (2026-12-17). A reserve of
+49152 compacts at ~155K: a full 32768-token answer plus margin. The summary
+itself is written by DeepSeek, see extensions/foreign-compactor.ts. Numbers
+are int64 because that is what chezmoi's fromJson yields for whole numbers;
+int or float64 would never compare equal.
 */ -}}
+{{- $inkling := dict "reserveTokens" (int64 49152) -}}
+{{- $overrides := dict "llm-router/inkling-2-mini-pythia" $inkling "llm-router/inkling2-pythia" $inkling -}}
 {{- $want := list -}}
 {{- range (include "dot_config/packages/pi-packages.txt" | splitList "\n") -}}
 {{-   $line := regexReplaceAll "#.*" . "" | trim -}}
@@ -14,9 +25,16 @@ formatting is left alone and `chezmoi status` stays quiet.
 {{- end -}}
 {{- $cur := dict -}}
 {{- if trim .chezmoi.stdin }}{{ $cur = .chezmoi.stdin | fromJson }}{{ end -}}
-{{- if deepEqual (get $cur "packages") $want -}}
+{{- $comp := default (dict) (get $cur "compaction") -}}
+{{- $mo := default (dict) (get $comp "modelOverrides") -}}
+{{- $ok := deepEqual (get $cur "packages") $want -}}
+{{- range $k, $v := $overrides }}{{ if not (deepEqual (get $mo $k) $v) }}{{ $ok = false }}{{ end }}{{ end -}}
+{{- if $ok -}}
 {{ .chezmoi.stdin }}
 {{- else -}}
 {{- $_ := set $cur "packages" $want -}}
+{{- range $k, $v := $overrides }}{{ $_ := set $mo $k $v }}{{ end -}}
+{{- $_ := set $comp "modelOverrides" $mo -}}
+{{- $_ := set $cur "compaction" $comp -}}
 {{ $cur | toPrettyJson }}
 {{- end -}}
