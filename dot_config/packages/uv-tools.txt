@@ -7,3 +7,7 @@ harlequin
 #   uv tool install --reinstall git+ssh://code.bcc.sh:23231/erewhon/proj-status
 # (`uv tool upgrade` does not re-fetch a git source.)
 git+ssh://code.bcc.sh:23231/erewhon/proj-status
+# assay: codecheck, covgate, slopcheck, refview, traj* (replaces the smithy/tap
+# formula). Update with:
+#   uv tool install --reinstall git+ssh://code.bcc.sh:23231/smithy/assay
+git+ssh://code.bcc.sh:23231/smithy/assay
